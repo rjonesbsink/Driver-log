@@ -4,12 +4,13 @@
 //
 // RELEASES: change VERSION below whenever any file changes. Phones then download
 // the new files and show "Update ready — tap to reload".
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 const CACHE = "driverlog-" + VERSION;
 const FILES = [
   "./", "index.html", "app.css", "app.js", "manifest.webmanifest",
   "icon-180.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "favicon-32.png",
   "fonts/inter-400.woff2", "fonts/inter-600.woff2", "fonts/inter-700.woff2",
+  "lib/jspdf.umd.min.js",
 ];
 
 self.addEventListener("install", e => {

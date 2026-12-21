@@ -329,6 +329,7 @@ function sheetMenu() {
   const other = log.type === "tow" ? "light" : "tow";
   openMenu(`<h3>${esc(prettyDate(curDate))}</h3>
     <button type="button" class="btn" data-act="switch-type">Switch this day to ${esc(LAYOUTS[other].name)} sheet</button>
+    <button type="button" class="btn" data-act="pdf-file">Save as PDF file</button>
     <button type="button" class="btn" data-act="move-day">Move this day to another date…</button>
     <button type="button" class="btn danger" data-act="delete-day">Delete this day</button>`);
 }
@@ -569,7 +570,154 @@ function buildPrint(log) {
     <div class="p-comments"><b>Comments</b>${esc(log.comments)}</div>
     <div class="p-foot">Printed ${esc(new Date().toLocaleString())}</div>`;
 }
-function printDay() { flushSave.flush(); buildPrint(curLog()); window.print(); }
+/* ---------- PDF file (works on phones, including Home Screen apps where printing is blocked) ---------- */
+// jsPDF is bundled in /lib and loaded ahead of time so the PDF can be made instantly
+// inside the tap (phones only allow the share sheet right after a tap).
+let pdfLibPromise = null;
+function loadPdfLib() {
+  if (window.jspdf) return Promise.resolve();
+  if (!pdfLibPromise) pdfLibPromise = new Promise((res, rej) => {
+    const sc = document.createElement("script"); sc.src = "lib/jspdf.umd.min.js";
+    sc.onload = () => res(); sc.onerror = () => { pdfLibPromise = null; rej(new Error("PDF tool didn't load")); };
+    document.head.appendChild(sc);
+  });
+  return pdfLibPromise;
+}
+// Standard PDF fonts only cover Western characters; swap the few that commonly differ.
+const pdfText = v => String(v ?? "").replace(/[\u{10000}-\u{10FFFF}\uFE0F\u200D]/gu, "").replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"').replace(/\u2026/g, "...")
+  .replace(/[^\x09\x0A\x0D\x20-\x7E\u00A0-\u00FF\u2013\u2014\u2022\u20AC]/g, "?");
+function makePdf(log) {
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "letter" });
+  const PW = 792, PH = 612, M = 28.8, W = PW - 2 * M;           // 0.4in margins → 10.2in wide, same as the screen sheet
+  const L = LAYOUTS[log.type] || LAYOUTS.light;
+  const cols = L.cols.map(([k, w]) => ({ k, w: W * w / 100, num: FIELDS[k].input === "num" }));
+  const PAD = 3, FS = 8, LH = FS * 1.2, HFS = 6.5, HLH = HFS * 1.2, MINROW = 20;
+  const co = (settings.company || "").trim();
+  const printed = "Printed " + new Date().toLocaleString();
+  let y;
+
+  function pageTop(first) {
+    y = M;
+    doc.setFont("helvetica", "bold"); doc.setFontSize(16); doc.text("DRIVER DAILY LOG", M, y + 14);
+    doc.setFontSize(11); if (co) doc.text(pdfText(co), PW / 2, y + 14, { align: "center" });
+    doc.setFontSize(9); doc.text(L.name + (first ? "" : " (continued)"), PW - M, y + 14, { align: "right" });
+    y += 20; doc.setLineWidth(1.5); doc.line(M, y, PW - M, y); y += 14;
+    const parts = [["DATE", parseIso(log.date).toLocaleDateString("en-US", { month: "2-digit", day: "2-digit", year: "numeric" }), 1.1],
+                   ["EMPLOYEE NAME", log.name, 2.2], ["SHIFT", log.shift, 1.2], ["DRIVER NUMBER", log.driverNo, 1.2]];
+    const tot = parts.reduce((a, p) => a + p[2], 0), gap = 12; let x = M;
+    for (const [lab, val, f] of parts) {
+      const w = (W - gap * 3) * f / tot;
+      doc.setFont("helvetica", "bold"); doc.setFontSize(6.5); doc.text(lab, x, y + 8);
+      const lw = doc.getTextWidth(lab) + 5;
+      doc.setFont("helvetica", "normal"); doc.setFontSize(9.5);
+      doc.text(doc.splitTextToSize(pdfText(val), w - lw)[0] || "", x + lw, y + 8);
+      doc.setLineWidth(0.6); doc.line(x, y + 12, x + w, y + 12); x += w + gap;
+    }
+    y += 22;
+    // column headings
+    doc.setFont("helvetica", "bold"); doc.setFontSize(HFS);
+    const heads = cols.map(c => doc.splitTextToSize(FIELDS[c.k].short.toUpperCase(), c.w - 2 * PAD));
+    const hh = Math.max(...heads.map(h => h.length)) * HLH + 2 * PAD;
+    doc.setFillColor(230, 230, 230); doc.rect(M, y, W, hh, "F");
+    let cx = M;
+    cols.forEach((c, i) => {
+      const lines = heads[i], ty = y + hh - PAD - (lines.length - 1) * HLH - 1.5;
+      doc.text(lines, c.num ? cx + c.w - PAD : cx + PAD, ty, { align: c.num ? "right" : "left", lineHeightFactor: 1.2 });
+      cx += c.w;
+    });
+    drawGrid(y, hh); y += hh;
+  }
+  function drawGrid(top, h) {
+    doc.setLineWidth(0.6); doc.rect(M, top, W, h);
+    let cx = M; cols.slice(0, -1).forEach(c => { cx += c.w; doc.line(cx, top, cx, top + h); });
+  }
+  function rowCells(vals, bold) {
+    doc.setFont("helvetica", bold ? "bold" : "normal"); doc.setFontSize(FS);
+    return cols.map((c, i) => doc.splitTextToSize(pdfText(vals[i]), c.w - 2 * PAD));
+  }
+  function drawRow(cells, h, fill) {
+    doc.setFont("helvetica", fill ? "bold" : "normal"); doc.setFontSize(FS);
+    if (fill) { doc.setFillColor(242, 242, 242); doc.rect(M, y, W, h, "F"); }
+    let cx = M;
+    cols.forEach((c, i) => {
+      if (cells[i].length) doc.text(cells[i], c.num ? cx + c.w - PAD : cx + PAD, y + PAD + FS * 0.85, { align: c.num ? "right" : "left", lineHeightFactor: 1.2 });
+      cx += c.w;
+    });
+    drawGrid(y, h); y += h;
+  }
+  const bottomLimit = PH - M - 14;
+  pageTop(true);
+  const rows = log.rows.map(r => cols.map(c => r[c.k]));
+  const target = Math.max(16, rows.length);
+  for (let i = 0; i < target; i++) {
+    const cells = rowCells(rows[i] || cols.map(() => ""));
+    const h = Math.max(MINROW, Math.max(...cells.map(l => l.length)) * LH + 2 * PAD);
+    if (i >= rows.length) { if (y + h > bottomLimit - 110) break; }   // blank lines only while totals + comments still fit
+    else if (y + h > bottomLimit) { doc.addPage(); pageTop(false); }
+    drawRow(cells, h);
+  }
+  // totals
+  const t = totalsOf(log);
+  const tv = cols.map((c, i) => i === 0 ? `Calls: ${t.calls}` : c.k === "enMiles" ? fmtNum(t.en) : c.k === "towMiles" ? fmtNum(t.tow) : "");
+  const tc = rowCells(tv, true);
+  if (y + MINROW > bottomLimit) { doc.addPage(); pageTop(false); }
+  drawRow(tc, MINROW, true);
+  // note
+  if (L.note) { doc.setFont("helvetica", "bold"); doc.setFontSize(9); y += 12; doc.text(L.note, M, y); }
+  // comments box
+  doc.setFont("helvetica", "normal"); doc.setFontSize(9.5);
+  const cl = doc.splitTextToSize(pdfText(log.comments), W - 12);
+  const need = cl.length * 9.5 * 1.25 + 20;
+  let ch = Math.max(65, need);
+  y += 8;
+  if (y + ch > bottomLimit) {
+    if (bottomLimit - y >= Math.max(40, need)) ch = bottomLimit - y;   // a shorter box still holds it all
+    else { doc.addPage(); y = M; }
+  }
+  ch = Math.min(ch, bottomLimit - y);
+  doc.setLineWidth(0.6); doc.rect(M, y, W, ch);
+  doc.setFont("helvetica", "bold"); doc.setFontSize(6.5); doc.text("COMMENTS", M + 6, y + 10);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(9.5);
+  const fit = Math.floor((ch - 20) / (9.5 * 1.25)) + 1;
+  if (cl.length) doc.text(cl.slice(0, fit), M + 6, y + 22, { lineHeightFactor: 1.25 });
+  // footers
+  const n = doc.getNumberOfPages();
+  for (let p = 1; p <= n; p++) {
+    doc.setPage(p); doc.setFont("helvetica", "normal"); doc.setFontSize(6.5); doc.setTextColor(80);
+    doc.text(pdfText(printed) + (n > 1 ? `   ·   Page ${p} of ${n}` : ""), PW - M, PH - M + 6, { align: "right" });
+    doc.setTextColor(0);
+  }
+  return doc.output("blob");
+}
+async function savePdf() {
+  flushSave.flush();
+  if (!window.jspdf) {
+    try { await loadPdfLib(); } catch (e) { return alert("Couldn't load the PDF tool. Open the app once while online, then try again."); }
+  }
+  let blob;
+  try { blob = makePdf(curLog()); } catch (e) { console.error(e); return alert("Couldn't make the PDF: " + e.message); }
+  const name = `driver-log-${curDate}.pdf`;
+  const file = new File([blob], name, { type: "application/pdf" });
+  if (isPhoneLike() && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: name }); return; }
+    catch (e) {
+      if (e.name === "AbortError") return;
+      // The phone wants a fresh tap before it shows the share sheet.
+      openMenu(`<h3>PDF ready</h3><p class="hint">${esc(name)}</p>
+        <button type="button" class="btn primary" data-act="pdf-share" style="justify-content:center">Share / Print / Save to Files</button>`);
+      savePdf.pending = file; return;
+    }
+  }
+  const r = await deliverFile(blob, name);
+  if (r === "downloaded") toast("PDF saved to Downloads");
+}
+// Computers print through the browser (with its own "Save as PDF"). Phones get a PDF file
+// and the share sheet, which has Print, Save to Files and Mail.
+function printDay() {
+  if (isPhoneLike()) return savePdf();
+  flushSave.flush(); buildPrint(curLog()); window.print();
+}
 window.addEventListener("beforeprint", () => buildPrint(curLog()));
 
 /* ---------- Optional auto-saved backup file (File System Access API, desktop) ---------- */
@@ -638,6 +786,12 @@ document.addEventListener("click", async e => {
     case "today": goDay(todayIso()); break;
     case "copy-header": copyHeader(); break;
     case "print": printDay(); break;
+    case "pdf-file": $("#menu").close(); savePdf(); break;
+    case "pdf-share": {
+      const f = savePdf.pending; $("#menu").close(); if (!f) break;
+      try { await navigator.share({ files: [f], title: f.name }); } catch (e) { if (e.name !== "AbortError") deliverFile(f, f.name); }
+      break;
+    }
     case "csv-day": exportCsv(curDate, curDate); break;
     case "sheet-menu": sheetMenu(); break;
     case "editor-done": break; // form method=dialog closes it
@@ -743,6 +897,8 @@ function setupSW() {
   await AutoFile.init();
   route(); renderBanners();
   setupSW();
+  // Load the PDF tool in the background so Print / PDF is instant (and allowed) on phones.
+  setTimeout(() => loadPdfLib().catch(() => {}), 1500);
   // Ask the browser to keep our data. The result is shown in Settings.
   if (!(await navigator.storage?.persisted?.().catch(() => false))) await askPersist();
 })();

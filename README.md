@@ -16,7 +16,9 @@ A roadside service driver's daily log sheet for your phone: the form you fill ou
 - **+ Add call** (bottom of the screen) opens a big form for one call. Tap a chip to pick a service code, resolution, payment or battery, or just type. **Now** fills in the current time for CC Time. Everything saves as you type; tap **Done** when finished.
 - **Edit, move or delete** a call: tap its row, then use **↑ Up**, **↓ Down** or **Delete**.
 - **Totals** (calls, enroute miles, tow miles) show under the table and on the printout.
-- **Print / PDF** prints a letter-size, landscape form with the same columns as the screen. Choose "Save as PDF" in the print window to make a PDF.
+- **Print / PDF** makes a letter-size, landscape form with the same columns as the screen.
+  - **On a phone or tablet** it makes a PDF file and opens the share sheet: choose **Print**, **Save to Files**, Mail, etc. (Home Screen apps on iPhone can't use the browser's print command, so the app builds the PDF itself.)
+  - **On a computer** it opens the browser's print window; pick "Save as PDF" there for a file. **⋯ More → Save as PDF file** makes the PDF file directly on any device.
 - **CSV** exports one day, or a date range from History, for Excel / Numbers / Google Sheets.
 - **History** lists past days. Search finds any call number, address, vehicle or comment.
 - **Copy header from previous day** copies name, driver number and shift from your last sheet.
@@ -53,6 +55,7 @@ Plain HTML, CSS and JavaScript with no build step. GitHub Pages serves the `main
 | `sw.js` | Service worker: saves every file for offline use |
 | `manifest.webmanifest`, `icon-*.png`, `favicon-32.png` | Install / Home Screen icons |
 | `fonts/` | Inter font (SIL Open Font License, see `fonts/OFL.txt`) |
+| `lib/jspdf.umd.min.js` | jsPDF, used to build the PDF on the device (MIT License, see `lib/jspdf-LICENSE.txt`) |
 
 **Releasing a change:** edit the files, then bump `VERSION` at the top of `sw.js` (for example `1.0.0` → `1.0.1`). Without that bump, installed copies keep the old files. With it, people see **"Update ready — tap to reload"**. If you add a new file, also add it to the `FILES` list in `sw.js`.
 
