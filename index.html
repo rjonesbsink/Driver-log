@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Driver Log</title>
+<meta name="description" content="Daily log sheet for roadside service drivers. Works offline. Your logs stay on your device.">
+<meta name="theme-color" content="#1f3a5f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Driver Log">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- Banners -->
+  <button id="updateBanner" class="banner update" hidden>Update ready — tap to reload</button>
+  <div id="iosTip" class="banner tip" hidden>
+    <div><b>iPhone tip:</b> tap <b>Share</b> → <b>Add to Home Screen</b> and open Driver Log from there. Safari can erase a website's saved data if it isn't opened for 7 days; apps on the Home Screen are kept.</div>
+    <button class="x" data-act="dismiss-ios" aria-label="Dismiss">✕</button>
+  </div>
+  <div id="backupRemind" class="banner remind" hidden>
+    <div id="backupRemindText"></div>
+    <button class="btn small" data-act="backup">Back up now</button>
+  </div>
+
+  <!-- ===== Sheet view ===== -->
+  <section id="view-sheet" class="view">
+    <header class="top">
+      <div class="brand">
+        <img src="icon-192.png" alt="" width="32" height="32">
+        <div><h1>Driver Log</h1><div class="sub" id="saveState">Saved on this device</div></div>
+      </div>
+      <nav class="topnav">
+        <a href="#history" class="icon-btn" aria-label="History"><svg viewBox="0 0 24 24"><path d="M12 7v5l3 2"/><path d="M3.05 11a9 9 0 1 1 .5 4"/><path d="M3 4v5h5"/></svg><span>History</span></a>
+        <a href="#settings" class="icon-btn" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Settings</span></a>
+      </nav>
+    </header>
+
+    <div class="daybar">
+      <button class="nav-day" data-act="prev-day" aria-label="Previous day">‹</button>
+      <label class="date-wrap"><span class="sr">Date</span><input type="date" id="dayPicker"></label>
+      <button class="nav-day" data-act="next-day" aria-label="Next day">›</button>
+      <button class="btn small ghost" data-act="today">Today</button>
+    </div>
+
+    <div class="card sheet-head">
+      <div class="head-grid">
+        <label>Employee Name<input id="h-name" autocomplete="name" autocapitalize="words" placeholder="Set a default in Settings"></label>
+        <label>Driver Number<input id="h-driver" inputmode="text" autocapitalize="characters"></label>
+        <label>Shift<input id="h-shift" list="dl-shift" placeholder="e.g. 7a–3p"></label>
+        <div class="type-wrap"><span class="lbl">Log type</span><span id="typeBadge" class="badge"></span></div>
+      </div>
+      <div class="head-actions">
+        <button class="btn small ghost" data-act="copy-header">Copy header from previous day</button>
+      </div>
+    </div>
+
+    <div class="sheet-scroll" id="sheetScroll">
+      <table class="logtable" id="logTable"></table>
+    </div>
+    <p class="hint center" id="tableHint">Tap a row to edit it. Swipe sideways to see every column.</p>
+
+    <div class="totals" id="totals"></div>
+
+    <label class="comments">Comments<textarea id="h-comments" rows="4"></textarea></label>
+
+    <div class="sheet-actions">
+      <button class="btn" data-act="print">🖨 Print / PDF</button>
+      <button class="btn" data-act="csv-day">⤓ CSV (this day)</button>
+      <button class="btn" data-act="sheet-menu">⋯ More</button>
+    </div>
+    <div class="bottom-space"></div>
+
+    <div class="addbar">
+      <button class="add-call" data-act="add-call">+ Add call</button>
+    </div>
+  </section>
+
+  <!-- ===== History view ===== -->
+  <section id="view-history" class="view" hidden>
+    <header class="top">
+      <a href="#" class="back">‹ Log</a>
+      <h2>History</h2>
+      <span></span>
+    </header>
+    <input type="search" id="histSearch" placeholder="Search calls, addresses, vehicles, comments…" aria-label="Search history">
+    <div class="hist-tools">
+      <button class="btn small ghost" data-act="csv-range">⤓ CSV for a date range</button>
+    </div>
+    <ul id="histList" class="hist-list"></ul>
+  </section>
+
+  <!-- ===== Settings view ===== -->
+  <section id="view-settings" class="view" hidden>
+    <header class="top">
+      <a href="#" class="back">‹ Log</a>
+      <h2>Settings</h2>
+      <span></span>
+    </header>
+
+    <div class="card">
+      <h3>Your defaults</h3>
+      <p class="hint">Filled in on each new day. Kept only on this device.</p>
+      <label>Employee name<input id="s-name" autocomplete="name" autocapitalize="words"></label>
+      <label>Driver number<input id="s-driver" autocapitalize="characters"></label>
+      <label>Usual shift<input id="s-shift" list="dl-shift" placeholder="e.g. 7a–3p"></label>
+      <span class="lbl">Log type</span>
+      <div class="seg" role="radiogroup" aria-label="Log type">
+        <label><input type="radio" name="s-type" value="light"> Light service</label>
+        <label><input type="radio" name="s-type" value="tow"> Tow</label>
+      </div>
+      <p class="hint">New days use this type. A day that already has calls keeps its own type (change it from ⋯ More on that day).</p>
+      <label>Company name on printout <span class="opt">(optional)</span><input id="s-company" placeholder="Leave blank for none"></label>
+    </div>
+
+    <div class="card">
+      <h3>Pick lists</h3>
+      <p class="hint">One item per line. These show as quick picks; you can still type anything.</p>
+      <label>Service codes<textarea id="s-codes" rows="5"></textarea></label>
+      <label>Resolutions<textarea id="s-res" rows="5"></textarea></label>
+      <label>Payment types<textarea id="s-pay" rows="5"></textarea></label>
+      <label>Battery / part numbers<textarea id="s-bat" rows="5"></textarea></label>
+      <button class="btn small ghost" data-act="reset-lists">Restore the starter lists</button>
+    </div>
+
+    <div class="card">
+      <h3>Backup &amp; restore</h3>
+      <p id="lastBackup" class="status"></p>
+      <div class="btn-row">
+        <button class="btn primary" data-act="backup">Export everything (backup file)</button>
+        <button class="btn" data-act="import">Import / restore a backup</button>
+      </div>
+      <p class="hint">The backup is one .json file with every day and your settings. On a phone it opens the share sheet so you can save it to Files, iCloud Drive, Google Drive or email it. Restoring merges by day and skips calls you already have.</p>
+      <div id="fsaBox" hidden>
+        <h4>Auto-saved backup file (this computer)</h4>
+        <p id="fsaStatus" class="status"></p>
+        <div class="btn-row">
+          <button class="btn" data-act="fsa-pick">Choose backup file…</button>
+          <button class="btn" data-act="fsa-resume" id="fsaResume" hidden>Turn auto-backup back on</button>
+          <button class="btn ghost" data-act="fsa-stop" id="fsaStop" hidden>Stop</button>
+        </div>
+        <p class="hint">Keeps a copy of everything in a file you pick (for example in a synced folder), updated a few seconds after each change while the app is open.</p>
+      </div>
+      <input type="file" id="importFile" accept=".json,application/json" hidden>
+    </div>
+
+    <div class="card">
+      <h3>Storage on this device</h3>
+      <p id="persistStatus" class="status"></p>
+      <p id="usageStatus" class="hint"></p>
+      <button class="btn small ghost" data-act="persist-again">Ask again for permanent storage</button>
+      <p class="hint">No account, no sign-in, no tracking. Nothing is sent anywhere; your logs live only in this browser on this device. If you clear this site's data or lose the device, logs are gone unless you have a backup.</p>
+    </div>
+
+    <div class="card danger">
+      <h3>Erase</h3>
+      <button class="btn danger" data-act="erase-all">Erase all logs and settings on this device</button>
+    </div>
+
+    <p class="hint center" id="versionLine"></p>
+  </section>
+
+  <!-- ===== Row editor ===== -->
+  <dialog id="editor" class="sheet-dialog">
+    <form method="dialog" id="editorForm" autocomplete="off">
+      <header class="dlg-head">
+        <h3 id="editorTitle">Call</h3>
+        <button class="btn primary" value="done" data-act="editor-done">Done</button>
+      </header>
+      <div id="editorFields" class="dlg-body"></div>
+      <footer class="dlg-foot">
+        <button type="button" class="btn" data-act="row-up" aria-label="Move up">↑ Up</button>
+        <button type="button" class="btn" data-act="row-down" aria-label="Move down">↓ Down</button>
+        <button type="button" class="btn danger" data-act="row-delete">Delete</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- ===== Generic menu / range dialog ===== -->
+  <dialog id="menu" class="menu-dialog">
+    <form method="dialog">
+      <div id="menuBody"></div>
+      <button class="btn ghost full" value="cancel">Cancel</button>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <datalist id="dl-shift"></datalist>
+  <datalist id="dl-code"></datalist>
+  <datalist id="dl-resolution"></datalist>
+  <datalist id="dl-payment"></datalist>
+  <datalist id="dl-battery"></datalist>
+</div>
+
+<!-- Printed sheet (built from the open day) -->
+<div id="printArea" aria-hidden="true"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
