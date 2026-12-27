@@ -8,11 +8,11 @@
 // screen and on paper, so columns line up identically.
 const FIELDS = {
   call:       { label: "Call #",          short: "Call #",         input: "text", caps: "characters" },
-  code:       { label: "Service Code",    short: "Service Code",   input: "text", list: "code" },
+  code:       { label: "Service Code",    short: "Service Code",   input: "select", list: "code" },
   vehicle:    { label: "Vehicle",         short: "Vehicle",        input: "text", caps: "words", ph: "Year make model color" },
   address:    { label: "Address",         short: "Address",        input: "area", caps: "words", ph: "Street, town" },
   dest:       { label: "Tow Destination", short: "Tow Destination",input: "area", caps: "words", ph: "Shop / address, town" },
-  resolution: { label: "Resolution",      short: "Resolution",     input: "text", list: "resolution" },
+  resolution: { label: "Resolution",      short: "Resolution",     input: "select", list: "resolution" },
   invoice:    { label: "Invoice",         short: "Invoice",        input: "text", caps: "characters" },
   payment:    { label: "Payment",         short: "Payment",        input: "text", list: "payment" },
   cc:         { label: "CC Time",         short: "CC Time",        input: "time" },
@@ -230,6 +230,7 @@ function renderTable(flashId) {
   const log = curLog();
   $("#logTable").innerHTML = tableHTML(log);
   $("#tableHint").hidden = !log.rows.length;
+  $("#reorderBtn").hidden = log.rows.length < 2;
   const t = totalsOf(log);
   $("#totals").innerHTML =
     `<div class="total"><b>${t.calls}</b><span>Calls</span></div>` +
@@ -264,6 +265,15 @@ function openEditor(id) {
       h += `<label>${esc(f.label)}<textarea ${common} rows="2">${v}</textarea></label>`;
     } else if (f.input === "time") {
       h += `<div class="field-row"><label>${esc(f.label)}<input ${common} value="${v}" inputmode="numeric" placeholder="HH:MM"></label><button type="button" class="btn now-btn" data-act="now" data-for="${k}">Now</button></div>`;
+    } else if (f.input === "select") {
+      // Drop-down built from the user's own list (Settings → Pick lists).
+      const items = settings.lists[f.list] || [];
+      const cur = row[k] || "";
+      const known = !cur || items.includes(cur);
+      h += `<label>${esc(f.label)}<select data-k="${k}" id="f-${k}" class="pick"><option value="">— Choose —</option>` +
+        items.map(it => `<option value="${esc(it)}"${it === cur ? " selected" : ""}>${esc(it)}</option>`).join("") +
+        `<option value="__other"${known ? "" : " selected"}>Other (type it)…</option></select></label>` +
+        `<input data-k="${k}" data-other="1" id="f-${k}-other" value="${known ? "" : v}" placeholder="Type the ${esc(f.label.toLowerCase())}"${known ? " hidden" : ""}>`;
     } else if (f.input === "num") {
       h += `<label>${esc(f.label)}<input ${common} value="${v}" inputmode="decimal"></label>`;
     } else {
@@ -290,14 +300,23 @@ $("#editor").addEventListener("close", () => {
   if (i >= 0 && ROW_KEYS.every(k => !String(log.rows[i][k] || "").trim())) { log.rows.splice(i, 1); touchLog(log); }
   flushSave.flush(); renderTable(id);
 });
-$("#editorFields").addEventListener("input", e => {
+function onEditorInput(e) {
   const k = e.target.dataset.k; if (!k) return;
   const log = curLog(); const row = editorRow(); if (!row) return;
-  row[k] = e.target.value; row.updated = Date.now();
+  let val = e.target.value;
+  if (e.target.tagName === "SELECT") {
+    const other = $(`#f-${k}-other`);
+    if (val === "__other") { if (other.hidden) { other.hidden = false; other.focus(); } val = other.value; }
+    else if (other) { other.hidden = true; other.value = ""; }
+  }
+  if (row[k] === val) return;
+  row[k] = val; row.updated = Date.now();
   const chips = $(`.chips[data-for="${k}"]`);
   if (chips) $$(".chip", chips).forEach(c => c.classList.toggle("on", c.dataset.val === row[k]));
   touchLog(log);
-});
+}
+$("#editorFields").addEventListener("input", onEditorInput);
+$("#editorFields").addEventListener("change", onEditorInput);   // some phones only send "change" for drop-downs
 function addCall() {
   const log = curLog();
   const row = { id: uid(), updated: Date.now() }; ROW_KEYS.forEach(k => row[k] = "");
@@ -305,13 +324,24 @@ function addCall() {
   openEditor(row.id);
   setTimeout(() => $("#f-call")?.focus(), 60);
 }
-function moveRow(delta) {
-  const log = curLog(); const i = log.rows.findIndex(r => r.id === editingId);
-  const j = i + delta; if (i < 0 || j < 0 || j >= log.rows.length) return;
+// "Put calls in order": a simple list where each call has ▲ / ▼ to move it one line.
+function reorderHTML() {
+  const log = curLog();
+  return `<h3>Put calls in order</h3><p class="hint">Tap ▲ or ▼ to move a call up or down one line on the sheet.</p><ol class="reorder">` +
+    log.rows.map((r, i) => `<li><div class="ro-text"><b>${i + 1}.</b> ${esc(r.call ? "Call " + r.call : "No call #")}<span>${esc([r.code, r.address].filter(Boolean).join(" · ") || " ")}</span></div>
+      <button type="button" class="ro-btn" data-act="ro-move" data-i="${i}" data-d="-1" aria-label="Move up"${i === 0 ? " disabled" : ""}>▲</button>
+      <button type="button" class="ro-btn" data-act="ro-move" data-i="${i}" data-d="1" aria-label="Move down"${i === log.rows.length - 1 ? " disabled" : ""}>▼</button></li>`).join("") + "</ol>";
+}
+function openReorder() {
+  if (curLog().rows.length < 2) return toast("Add at least two calls to change their order.");
+  openMenu(reorderHTML(), "Done");
+}
+function moveRowAt(i, d) {
+  const log = curLog(), j = i + d; if (j < 0 || j >= log.rows.length) return;
   [log.rows[i], log.rows[j]] = [log.rows[j], log.rows[i]];
   touchLog(log); renderTable();
-  $("#editorTitle").textContent = `Call ${j + 1} of ${log.rows.length}`;
-  toast(`Moved to line ${j + 1}`, 1200);
+  $("#menuBody").innerHTML = reorderHTML();
+  $(`#menuBody .ro-btn[data-i="${j}"][data-d="${d}"]`)?.focus();
 }
 function deleteRow() {
   const log = curLog(); const i = log.rows.findIndex(r => r.id === editingId); if (i < 0) return;
@@ -323,7 +353,7 @@ function deleteRow() {
 }
 
 /* ---------- Sheet menu ---------- */
-function openMenu(html) { $("#menuBody").innerHTML = html; $("#menu").showModal(); }
+function openMenu(html, closeLabel = "Cancel") { $("#menuBody").innerHTML = html; $("#menuClose").textContent = closeLabel; $("#menu").showModal(); }
 function sheetMenu() {
   const log = curLog();
   const other = log.type === "tow" ? "light" : "tow";
@@ -795,8 +825,8 @@ document.addEventListener("click", async e => {
     case "csv-day": exportCsv(curDate, curDate); break;
     case "sheet-menu": sheetMenu(); break;
     case "editor-done": break; // form method=dialog closes it
-    case "row-up": moveRow(-1); break;
-    case "row-down": moveRow(1); break;
+    case "reorder": openReorder(); break;
+    case "ro-move": moveRowAt(+b.dataset.i, +b.dataset.d); break;
     case "row-delete": deleteRow(); break;
     case "now": {
       const k = b.dataset.for, d = new Date(), inp = $("#f-" + k);

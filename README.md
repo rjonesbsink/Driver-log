@@ -13,8 +13,9 @@ A roadside service driver's daily log sheet for your phone: the form you fill ou
 
 ## Using it
 - **One sheet per day.** Use ‹ › or the date box to move between days. Name, driver number and shift fill in from your defaults.
-- **+ Add call** (bottom of the screen) opens a big form for one call. Tap a chip to pick a service code, resolution, payment or battery, or just type. **Now** fills in the current time for CC Time. Everything saves as you type; tap **Done** when finished.
-- **Edit, move or delete** a call: tap its row, then use **↑ Up**, **↓ Down** or **Delete**.
+- **+ Add call** (bottom of the screen) opens a big form for one call. Service Code and Resolution are drop-downs built from your own lists (with "Other (type it)…" for anything not on the list). Tap a chip to pick a payment type or battery, or just type. **Now** fills in the current time for CC Time. Everything saves as you type; tap **Done** when finished.
+- **Edit or delete** a call: tap its row.
+- **Change the order** of calls: tap **⇅ Put calls in order** under the table, then use ▲ / ▼ to move a call up or down one line.
 - **Totals** (calls, enroute miles, tow miles) show under the table and on the printout.
 - **Print / PDF** makes a letter-size, landscape form with the same columns as the screen.
   - **On a phone or tablet** it makes a PDF file and opens the share sheet: choose **Print**, **Save to Files**, Mail, etc. (Home Screen apps on iPhone can't use the browser's print command, so the app builds the PDF itself.)
@@ -30,7 +31,7 @@ A roadside service driver's daily log sheet for your phone: the form you fill ou
 
 ### Settings
 - Your defaults: name, driver number, usual shift, log type, and an optional company name for the top of the printout (blank by default).
-- Pick lists for service codes, resolutions, payment types and battery / part numbers, one per line. The starter lists are generic; change them to match the motor club's codes or your shop's parts.
+- Pick lists for service codes, resolutions, payment types and battery / part numbers, one per line, in the order you want them to appear. Service codes and resolutions become the drop-downs on each call. The starter lists are generic; change them to match the motor club's codes or your shop's parts.
 
 ## Backups — please read
 Your logs live **only in this browser on this device**. If the phone is lost, reset, or the site's data is cleared, they're gone unless you have a backup.
