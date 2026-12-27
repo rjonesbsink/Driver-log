@@ -34,6 +34,15 @@ const LAYOUTS = {
 };
 const ROW_KEYS = Object.keys(FIELDS);
 
+// Paid by check → the CC Time column holds the check number instead of a time.
+const isCheck = p => /\bche(ck|que)s?\b/i.test(p || "");
+const looksLikeTime = v => /^\s*\d{1,2}:\d{2}/.test(v || "");
+function cellVal(r, k) {
+  const v = r[k] ?? "";
+  if (k === "cc" && v && isCheck(r.payment) && !looksLikeTime(v) && !/^\s*c(k|heck)/i.test(v)) return "Ck #" + String(v).replace(/^#\s*/, "");
+  return v;
+}
+
 const STARTER_LISTS = {
   code: ["Jump start", "Battery service", "Lockout", "Fuel delivery", "Tire change", "Winch / extrication", "Tow"],
   resolution: ["Completed", "Gone on arrival (GOA)", "Cancelled", "Customer refused service", "Tow required", "Unable to complete", "Referred"],
@@ -134,7 +143,7 @@ const Store = (() => {
 const DEFAULT_SETTINGS = () => ({
   name: "", driverNo: "", shift: "", logType: "light", company: "",
   lists: JSON.parse(JSON.stringify(STARTER_LISTS)),
-  lastBackup: null, iosTipDone: false,
+  email: "", lastBackup: null, iosTipDone: false,
 });
 let settings = DEFAULT_SETTINGS();
 const logs = new Map();          // date -> log
@@ -184,7 +193,7 @@ function tableHTML(log, { forPrint = false } = {}) {
   h += "<thead><tr>" + cols.map(([k]) => `<th class="${FIELDS[k].input === "num" ? "num" : ""}">${esc(FIELDS[k].short)}</th>`).join("") + "</tr></thead><tbody>";
   log.rows.forEach((r, i) => {
     h += `<tr data-id="${esc(r.id)}">` + cols.map(([k], ci) => {
-      const v = esc(r[k]);
+      const v = esc(cellVal(r, k));
       const cls = FIELDS[k].input === "num" ? "num" : "";
       const lead = ci === 0 && !forPrint ? `<span class="rownum">${i + 1}</span>` : "";
       return `<td class="${cls}">${lead}${v}</td>`;
@@ -264,7 +273,8 @@ function openEditor(id) {
     if (f.input === "area") {
       h += `<label>${esc(f.label)}<textarea ${common} rows="2">${v}</textarea></label>`;
     } else if (f.input === "time") {
-      h += `<div class="field-row"><label>${esc(f.label)}<input ${common} value="${v}" inputmode="numeric" placeholder="HH:MM"></label><button type="button" class="btn now-btn" data-act="now" data-for="${k}">Now</button></div>`;
+      const ck = k === "cc" && isCheck(row.payment);
+      h += `<div class="field-row"><label><span id="lab-${k}">${ck ? "Check #" : esc(f.label)}</span><input ${common} value="${v}" inputmode="numeric" placeholder="${ck ? "Check number" : "HH:MM"}"></label><button type="button" class="btn now-btn" data-act="now" data-for="${k}"${ck ? " hidden" : ""}>Now</button></div>`;
     } else if (f.input === "select") {
       // Drop-down built from the user's own list (Settings → Pick lists).
       const items = settings.lists[f.list] || [];
@@ -313,7 +323,15 @@ function onEditorInput(e) {
   row[k] = val; row.updated = Date.now();
   const chips = $(`.chips[data-for="${k}"]`);
   if (chips) $$(".chip", chips).forEach(c => c.classList.toggle("on", c.dataset.val === row[k]));
+  if (k === "payment") updateCcField(row);
   touchLog(log);
+}
+function updateCcField(row) {
+  const lab = $("#lab-cc"); if (!lab) return;
+  const ck = isCheck(row.payment);
+  lab.textContent = ck ? "Check #" : FIELDS.cc.label;
+  $("#f-cc").placeholder = ck ? "Check number" : "HH:MM";
+  $('[data-act="now"][data-for="cc"]').hidden = ck;
 }
 $("#editorFields").addEventListener("input", onEditorInput);
 $("#editorFields").addEventListener("change", onEditorInput);   // some phones only send "change" for drop-downs
@@ -404,7 +422,7 @@ function highlight(s, q) {
 /* ---------- Settings ---------- */
 function renderSettings() {
   $("#s-name").value = settings.name; $("#s-driver").value = settings.driverNo; $("#s-shift").value = settings.shift;
-  $("#s-company").value = settings.company;
+  $("#s-company").value = settings.company; $("#s-email").value = settings.email || "";
   $$('input[name="s-type"]').forEach(r => r.checked = r.value === settings.logType);
   $("#s-codes").value = settings.lists.code.join("\n");
   $("#s-res").value = settings.lists.resolution.join("\n");
@@ -539,7 +557,7 @@ async function importBackup(file) {
     const fresh = !settings.name && !settings.driverNo;
     if (fresh || confirm("Also restore the name, driver number, shift, log type and pick lists from the backup? (Cancel keeps your current settings.)")) {
       const s = data.settings;
-      for (const k of ["name", "driverNo", "shift", "company"]) if (typeof s[k] === "string") settings[k] = s[k].slice(0, 200);
+      for (const k of ["name", "driverNo", "shift", "company", "email"]) if (typeof s[k] === "string") settings[k] = s[k].slice(0, 200);
       if (s.logType === "tow" || s.logType === "light") settings.logType = s.logType;
       if (s.lists) for (const k of Object.keys(STARTER_LISTS)) if (Array.isArray(s.lists[k])) settings.lists[k] = s.lists[k].map(String).filter(Boolean).slice(0, 300);
       saveSettings(); fillDatalists();
@@ -562,7 +580,7 @@ function csvFor(days) {
   for (const l of days) {
     const base = [l.date, l.name, l.shift, l.driverNo, LAYOUTS[l.type]?.name || ""];
     if (!l.rows.length) lines.push([...base, "", ...CSV_COLS.map(() => ""), l.comments].map(csvCell).join(","));
-    l.rows.forEach((r, i) => lines.push([...base, i + 1, ...CSV_COLS.map(k => r[k]), i === 0 ? l.comments : ""].map(csvCell).join(",")));
+    l.rows.forEach((r, i) => lines.push([...base, i + 1, ...CSV_COLS.map(k => cellVal(r, k)), i === 0 ? l.comments : ""].map(csvCell).join(",")));
   }
   return "\ufeff" + lines.join("\r\n") + "\r\n";
 }
@@ -678,7 +696,7 @@ function makePdf(log) {
   }
   const bottomLimit = PH - M - 14;
   pageTop(true);
-  const rows = log.rows.map(r => cols.map(c => r[c.k]));
+  const rows = log.rows.map(r => cols.map(c => cellVal(r, c.k)));
   const target = Math.max(16, rows.length);
   for (let i = 0; i < target; i++) {
     const cells = rowCells(rows[i] || cols.map(() => ""));
@@ -719,6 +737,55 @@ function makePdf(log) {
     doc.setTextColor(0);
   }
   return doc.output("blob");
+}
+/* ---------- Email the day's log ----------
+   No server: the app hands the log to the phone's own Mail app, either as a PDF
+   through the share sheet or as text in a new email with the address filled in. */
+function emailSubject(log) {
+  const d = parseIso(log.date).toLocaleDateString("en-US", { month: "2-digit", day: "2-digit", year: "numeric" });
+  return `Driver log ${d}` + (log.name ? ` - ${log.name}` : "") + (log.driverNo ? ` #${log.driverNo}` : "");
+}
+function emailText(log) {
+  const L = LAYOUTS[log.type] || LAYOUTS.light, t = totalsOf(log);
+  const d = parseIso(log.date).toLocaleDateString("en-US", { month: "2-digit", day: "2-digit", year: "numeric" });
+  const out = [`DRIVER DAILY LOG - ${L.name}`, `Date: ${d}   Employee: ${log.name || ""}   Shift: ${log.shift || ""}   Driver #: ${log.driverNo || ""}`, ""];
+  log.rows.forEach((r, i) => {
+    const parts = L.cols.map(([k]) => { const v = String(cellVal(r, k)).replace(/\s*\n\s*/g, ", ").trim(); return v ? `${FIELDS[k].short}: ${v}` : ""; }).filter(Boolean);
+    out.push(`${i + 1}. ${parts.join(" | ")}`);
+  });
+  if (!log.rows.length) out.push("(no calls)");
+  out.push("", `Totals: ${t.calls} call${t.calls === 1 ? "" : "s"}, ${fmtNum(t.en)} enroute miles` + (log.type === "tow" ? `, ${fmtNum(t.tow)} tow miles` : ""));
+  if ((log.comments || "").trim()) out.push("", "Comments:", log.comments.trim());
+  if (L.note) out.push("", L.note);
+  return out.join("\n");
+}
+function emailMenu() {
+  const to = (settings.email || "").trim();
+  openMenu(`<h3>Email this day's log</h3>
+    <button type="button" class="btn primary" data-act="email-pdf">📎 Email with the PDF attached</button>
+    <p class="hint" style="margin:-4px 0 10px">${isPhoneLike() ? "Opens the share sheet — pick <b>Mail</b> (or Gmail / Outlook)." : "Saves the PDF, then opens a new email — attach the PDF from Downloads."}</p>
+    <button type="button" class="btn" data-act="email-text">✉ Email as text</button>
+    <p class="hint" style="margin:-4px 0 4px">Opens a new email with the log typed into it${to ? ` and <b>${esc(to)}</b> filled in` : ""}.</p>
+    ${to ? "" : `<p class="hint">Tip: set the address you send logs to in <b>Settings</b> so it's filled in for you.</p>`}`);
+}
+function openMailto(body) {
+  const log = curLog();
+  const to = (settings.email || "").replace(/[\s;]+/g, ",").replace(/[^\w.@+,\-]/g, "");
+  const url = `mailto:${to}?subject=${encodeURIComponent(emailSubject(log))}&body=${encodeURIComponent(body.replace(/\n/g, "\r\n"))}`;
+  const a = document.createElement("a"); a.href = url; document.body.appendChild(a); a.click(); a.remove();
+}
+async function emailPdf() {
+  flushSave.flush();
+  if (!window.jspdf) { try { await loadPdfLib(); } catch (e) { return alert("Couldn't load the PDF tool. Open the app once while online, then try again."); } }
+  const log = curLog(); let blob;
+  try { blob = makePdf(log); } catch (e) { return alert("Couldn't make the PDF: " + e.message); }
+  const name = `driver-log-${curDate}.pdf`, file = new File([blob], name, { type: "application/pdf" });
+  if (isPhoneLike() && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: emailSubject(log), text: emailSubject(log) }); return; }
+    catch (e) { if (e.name === "AbortError") return; }
+  }
+  await deliverFile(blob, name);
+  openMailto(emailText(log) + "\n\n(PDF attached: " + name + ")");
 }
 async function savePdf() {
   flushSave.flush();
@@ -817,6 +884,9 @@ document.addEventListener("click", async e => {
     case "copy-header": copyHeader(); break;
     case "print": printDay(); break;
     case "pdf-file": $("#menu").close(); savePdf(); break;
+    case "email": emailMenu(); break;
+    case "email-pdf": $("#menu").close(); emailPdf(); break;
+    case "email-text": $("#menu").close(); flushSave.flush(); openMailto(emailText(curLog())); break;
     case "pdf-share": {
       const f = savePdf.pending; $("#menu").close(); if (!f) break;
       try { await navigator.share({ files: [f], title: f.name }); } catch (e) { if (e.name !== "AbortError") deliverFile(f, f.name); }
@@ -918,7 +988,7 @@ function setupSW() {
 
   bindHeaderField("#h-name", "name"); bindHeaderField("#h-driver", "driverNo");
   bindHeaderField("#h-shift", "shift"); bindHeaderField("#h-comments", "comments");
-  bindSetting("#s-name", "name"); bindSetting("#s-driver", "driverNo"); bindSetting("#s-shift", "shift"); bindSetting("#s-company", "company");
+  bindSetting("#s-name", "name"); bindSetting("#s-driver", "driverNo"); bindSetting("#s-shift", "shift"); bindSetting("#s-company", "company"); bindSetting("#s-email", "email");
   $$('input[name="s-type"]').forEach(r => r.addEventListener("change", () => { settings.logType = r.value; saveSettings();
     const l = logs.get(curDate); if (l && !l.rows.length && l.type !== r.value) { l.type = r.value; touchLog(l); } }));
   bindList("#s-codes", "code"); bindList("#s-res", "resolution"); bindList("#s-pay", "payment"); bindList("#s-bat", "battery");

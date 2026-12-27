@@ -20,6 +20,10 @@ A roadside service driver's daily log sheet for your phone: the form you fill ou
 - **Print / PDF** makes a letter-size, landscape form with the same columns as the screen.
   - **On a phone or tablet** it makes a PDF file and opens the share sheet: choose **Print**, **Save to Files**, Mail, etc. (Home Screen apps on iPhone can't use the browser's print command, so the app builds the PDF itself.)
   - **On a computer** it opens the browser's print window; pick "Save as PDF" there for a file. **⋯ More → Save as PDF file** makes the PDF file directly on any device.
+- **Paid by check:** when the Payment is a check, the CC Time box turns into **Check #**. The check number prints in the CC Time column as "Ck #1234". (Any payment type with the word "check" in it does this.)
+- **✉ Email** sends the day's log through your own email app (nothing goes through a server):
+  - **Email with the PDF attached:** on a phone it opens the share sheet; pick Mail, Gmail or Outlook. On a computer it saves the PDF and opens a new email so you can attach it.
+  - **Email as text:** opens a new email with the log typed in. Set **Email logs to** in Settings and the address is filled in for you.
 - **CSV** exports one day, or a date range from History, for Excel / Numbers / Google Sheets.
 - **History** lists past days. Search finds any call number, address, vehicle or comment.
 - **Copy header from previous day** copies name, driver number and shift from your last sheet.
@@ -30,7 +34,7 @@ A roadside service driver's daily log sheet for your phone: the form you fill ou
 - **Tow:** Call #, Service Code, Vehicle, Address, Tow Destination, Resolution, Invoice, Payment, CC Time, Enroute Miles, Tow Miles. The printed tow sheet adds: *"NOTE: Include town in location and/or tow destination columns if out of our zone."*
 
 ### Settings
-- Your defaults: name, driver number, usual shift, log type, and an optional company name for the top of the printout (blank by default).
+- Your defaults: name, driver number, usual shift, log type, an optional company name for the top of the printout (blank by default), and an optional address to email logs to.
 - Pick lists for service codes, resolutions, payment types and battery / part numbers, one per line, in the order you want them to appear. Service codes and resolutions become the drop-downs on each call. The starter lists are generic; change them to match the motor club's codes or your shop's parts.
 
 ## Backups — please read

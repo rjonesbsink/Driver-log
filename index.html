@@ -77,6 +77,7 @@
 
     <div class="sheet-actions">
       <button class="btn" data-act="print">🖨 Print / PDF</button>
+      <button class="btn" data-act="email">✉ Email</button>
       <button class="btn" data-act="csv-day">⤓ CSV (this day)</button>
       <button class="btn" data-act="sheet-menu">⋯ More</button>
     </div>
@@ -122,11 +123,13 @@
       </div>
       <p class="hint">New days use this type. A day that already has calls keeps its own type (change it from ⋯ More on that day).</p>
       <label>Company name on printout <span class="opt">(optional)</span><input id="s-company" placeholder="Leave blank for none"></label>
+      <label>Email logs to <span class="opt">(optional)</span><input id="s-email" type="email" multiple inputmode="email" autocomplete="email" autocapitalize="none" placeholder="office@example.com"></label>
+      <p class="hint">Filled in when you tap ✉ Email. Separate more than one address with commas.</p>
     </div>
 
     <div class="card">
       <h3>Pick lists</h3>
-      <p class="hint">One item per line, in the order you want them. Service codes and resolutions show as drop-downs; payment types and battery numbers show as quick picks. Every drop-down also has "Other (type it)…".</p>
+      <p class="hint">One item per line, in the order you want them. Service codes and resolutions show as drop-downs; payment types and battery numbers show as quick picks. Every drop-down also has "Other (type it)…". If a payment type has the word "check" in it, the CC Time box becomes Check #.</p>
       <label>Service codes<textarea id="s-codes" rows="5"></textarea></label>
       <label>Resolutions<textarea id="s-res" rows="5"></textarea></label>
       <label>Payment types<textarea id="s-pay" rows="5"></textarea></label>

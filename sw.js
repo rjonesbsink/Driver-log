@@ -4,7 +4,7 @@
 //
 // RELEASES: change VERSION below whenever any file changes. Phones then download
 // the new files and show "Update ready — tap to reload".
-const VERSION = "1.2.0";
+const VERSION = "1.3.0";
 const CACHE = "driverlog-" + VERSION;
 const FILES = [
   "./", "index.html", "app.css", "app.js", "manifest.webmanifest",
